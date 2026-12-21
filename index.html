@@ -39,7 +39,7 @@ html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe U
 .row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
 .row label{flex:0 0 108px;color:var(--mut)}
 .row output{flex:0 0 52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700}
-input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
+input[type=range]{flex:1;accent-color:var(--acc);min-width:0;height:32px;cursor:pointer;touch-action:pan-y}
 select{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px;font-size:13px;min-width:0}
 .bigBtn{width:100%;padding:13px;border:none;border-radius:11px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;letter-spacing:.5px}
 #benchBtn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#1a0e02}
@@ -121,8 +121,8 @@ select{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--l
   <div class="note">Fixed render resolution, dynamic scaling OFF — scores are comparable between runs and machines. Best: <b id="bestLine">—</b></div>
 
   <h2>BURN-IN STRESS 燒機</h2>
-  <div class="row"><label>Intensity 強度</label><input type="range" id="intSlider" min="1" max="10" step="1" value="6"><output id="intOut">6</output></div>
-  <div class="row"><label>Render scale</label><input type="range" id="scaleSlider" min="50" max="200" step="5" value="100"><output id="scaleOut">100%</output></div>
+  <div class="row"><label>Intensity 強度</label><input type="range" id="intSlider" min="1" max="10" step="1" value="6" oninput="document.getElementById('intOut').textContent=this.value;if(window.__donutSync)window.__donutSync()"><output id="intOut">6</output></div>
+  <div class="row"><label>Render scale</label><input type="range" id="scaleSlider" min="50" max="200" step="5" value="100" oninput="document.getElementById('scaleOut').textContent=this.value+'%';if(window.__donutSync)window.__donutSync()"><output id="scaleOut">100%</output></div>
   <div class="row"><label>FPS cap</label><select id="capSel">
     <option value="0" selected>Uncapped</option><option value="30">30</option>
     <option value="60">60</option><option value="120">120</option><option value="240">240</option>
@@ -890,12 +890,19 @@ function buildUI(){
     var o=document.createElement("option");o.value=p.id;o.textContent=p.label;
     sel.appendChild(o);});
   sel.selectedIndex=1;
-  $("intSlider").oninput=function(e){
-    state.intensity=parseInt(e.target.value,10);
-    $("intOut").textContent=state.intensity;};
-  $("scaleSlider").oninput=function(e){
-    state.renderScale=parseInt(e.target.value,10)/100;
-    $("scaleOut").textContent=e.target.value+"%";resize();};
+  function syncSliders(){
+    state.intensity=parseInt($("intSlider").value,10);
+    $("intOut").textContent=state.intensity;
+    state.renderScale=parseInt($("scaleSlider").value,10)/100;
+    $("scaleOut").textContent=$("scaleSlider").value+"%";
+    resize();
+  }
+  window.__donutSync=syncSliders;
+  ["input","change"].forEach(function(ev){
+    $("intSlider").addEventListener(ev,syncSliders);
+    $("scaleSlider").addEventListener(ev,syncSliders);
+  });
+  syncSliders();
   $("capSel").onchange=function(e){state.fpsCap=parseInt(e.target.value,10);};
   $("autoStopSel").onchange=function(e){state.autoStopSec=parseInt(e.target.value,10);};
   $("benchBtn").onclick=startBenchmark;
