@@ -48,3 +48,7 @@ Copyright © 2026 WhiskyBoss. All Rights Reserved.
 No copying, modification, or redistribution without permission.
 Licensing inquiries via GitHub issue on this repository.
 Fingerprint: `WHISKYBOSS-DONUT-1010-A2509C501AFDD6D5`
+
+## Changelog
+
+- Slider numbers now update live while dragging (inline + input/change sync).
