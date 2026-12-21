@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>WhiskyBoss Donut — GPU Burn-In Benchmark 甜甜圈燒機</title>
+<meta name="description" content="Browser GPU benchmark and burn-in stress test. Furry donut, mandelbulb, particle storm and more. Score, 1% lows, frametime graph.">
+<!-- WHISKYBOSS-DONUT-1010-A2509C501AFDD6D5 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0a0c10;--panel:rgba(13,16,22,.88);--panel2:rgba(20,25,34,.92);--line:#2a3342;--txt:#e8edf4;--mut:#93a1b5;--acc:#ffb347;--acc2:#ff7847;--good:#4ade80;--bad:#f87171;--cyan:#57d7ff}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;background:#05070a}
+.mono{font-family:ui-monospace,Consolas,"Courier New",monospace}
+/* ---------- top bar ---------- */
+#topbar{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(180deg,rgba(5,7,10,.85),rgba(5,7,10,0));z-index:20;pointer-events:none}
+#topbar>*{pointer-events:auto}
+#logo{font-weight:800;letter-spacing:.5px;font-size:clamp(14px,2.4vw,20px);white-space:nowrap;text-shadow:0 2px 8px #000}
+#logo .donut{color:var(--acc)}
+#logo small{display:block;font-size:10px;font-weight:600;color:var(--mut);letter-spacing:2px}
+#fpsBig{margin-left:auto;text-align:right;line-height:1;text-shadow:0 2px 10px #000}
+#fpsBig .num{font-size:clamp(34px,6vw,58px);font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+#fpsBig .unit{font-size:12px;color:var(--mut);letter-spacing:2px}
+#fpsBig .sub{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbtn{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.tbtn:hover{border-color:var(--acc);color:var(--acc)}
+.tbtn.danger{border-color:#7a2b2b;color:#ffb4b4}
+.tbtn.danger:hover{background:#3a1414;color:#fff}
+/* ---------- side panel ---------- */
+#panel{position:fixed;left:10px;top:76px;width:300px;max-width:calc(100vw - 20px);max-height:calc(100dvh - 190px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;z-index:15;backdrop-filter:blur(10px);scrollbar-width:thin}
+#panel h2{font-size:11px;letter-spacing:2.5px;color:var(--mut);margin:14px 0 8px}
+#panel h2:first-child{margin-top:0}
+.sceneGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sceneBtn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 8px;cursor:pointer;text-align:left;color:var(--txt)}
+.sceneBtn b{display:block;font-size:13px}
+.sceneBtn span{font-size:10.5px;color:var(--mut);display:block;margin-top:2px;line-height:1.35}
+.sceneBtn.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.sceneBtn.on b{color:var(--acc)}
+.row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+.row label{flex:0 0 108px;color:var(--mut)}
+.row output{flex:0 0 52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700}
+input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
+select{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px;font-size:13px;min-width:0}
+.bigBtn{width:100%;padding:13px;border:none;border-radius:11px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;letter-spacing:.5px}
+#benchBtn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#1a0e02}
+#burnBtn{background:linear-gradient(135deg,#b91c1c,#7f1d1d);color:#ffe4e4;border:1px solid #ef4444}
+#stopBtn{background:#1f2937;color:#fff;border:1px solid var(--line);display:none}
+.bigBtn:active{transform:scale(.985)}
+.note{font-size:11px;color:var(--mut);line-height:1.5;margin-top:8px}
+.warn{font-size:11.5px;color:#fca5a5;line-height:1.5;margin-top:8px;border:1px solid #7a2b2b;background:rgba(80,15,15,.35);border-radius:9px;padding:8px}
+/* ---------- stats strip ---------- */
+#stats{position:fixed;left:10px;right:10px;bottom:10px;z-index:15;display:flex;gap:8px;align-items:stretch;pointer-events:none}
+.stat{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:8px 10px;overflow:hidden;backdrop-filter:blur(10px)}
+.stat .k{font-size:9.5px;letter-spacing:1.6px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v{font-size:clamp(14px,2.6vw,21px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.stat .v small{font-size:10px;color:var(--mut);font-weight:600}
+#graphWrap{flex:2.2;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:6px 8px;overflow:hidden;backdrop-filter:blur(10px)}
+#graphWrap .k{font-size:9.5px;letter-spacing:1.6px;color:var(--mut);display:flex;justify-content:space-between}
+#graph{width:100%;height:44px;display:block}
+#gpuLine{position:fixed;right:12px;top:86px;z-index:14;text-align:right;font-size:11.5px;color:var(--mut);text-shadow:0 1px 6px #000;max-width:min(46vw,520px);line-height:1.55;pointer-events:none;overflow-wrap:anywhere}
+#gpuLine b{color:var(--cyan)}
+/* ---------- progress / result / modal ---------- */
+#progress{position:fixed;top:0;left:0;height:4px;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));z-index:40;transition:width .2s linear}
+#countdown{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:35;pointer-events:none}
+#countdown .n{font-size:min(34vw,220px);font-weight:900;color:var(--acc);text-shadow:0 6px 40px #000}
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,5,8,.72);z-index:50;padding:16px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:18px;max-width:560px;width:100%;max-height:92dvh;overflow-y:auto;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.card h1{font-size:22px;margin-bottom:6px}
+.card h1 .donut{color:var(--acc)}
+.card p{font-size:14px;line-height:1.65;color:#cbd5e1;margin:8px 0}
+.card ul{margin:8px 0 8px 20px;font-size:14px;line-height:1.7;color:#cbd5e1}
+.card .btns{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.card .btns button{flex:1;padding:13px;border-radius:11px;font-size:15px;font-weight:800;cursor:pointer;border:1px solid var(--line);background:#1f2937;color:var(--txt);min-width:130px}
+.card .btns .primary{background:linear-gradient(135deg,#b91c1c,#7f1d1d);color:#ffe4e4;border-color:#ef4444}
+.card .btns .gold{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#1a0e02;border:none}
+#scoreNum{font-size:clamp(52px,12vw,84px);font-weight:900;color:var(--acc);line-height:1;font-variant-numeric:tabular-nums}
+#gradeTitle{font-size:20px;font-weight:800;margin:4px 0 10px}
+.resultGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.resultGrid .stat{pointer-events:none}
+#histList{font-size:12.5px;color:var(--mut);line-height:1.8;font-variant-numeric:tabular-nums}
+#histList b{color:var(--txt)}
+#toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--acc);color:var(--txt);padding:10px 18px;border-radius:99px;font-size:14px;font-weight:700;z-index:60;display:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#foot{position:fixed;right:12px;bottom:96px;z-index:12;font-size:10.5px;color:rgba(200,212,228,.75);text-shadow:0 1px 5px #000;text-align:right;pointer-events:none;line-height:1.6}
+@media (max-width:760px){
+  #panel{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:44dvh}
+  #panel.hidden{display:none}
+  #gpuLine{display:none}
+  #foot{display:none}
+  .stat.hideS{display:none}
+  #graphWrap{flex:1.6}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="progress"></div>
+
+<div id="topbar">
+  <div id="logo">🍩 WhiskyBoss <span class="donut">DONUT</span><small>GPU BURN-IN BENCHMARK · 甜甜圈燒機</small></div>
+  <button class="tbtn" id="panelToggle">⚙ Settings</button>
+  <button class="tbtn" id="fsBtn">⛶ Fullscreen</button>
+  <button class="tbtn danger" id="emergBtn" style="display:none">■ STOP</button>
+  <div id="fpsBig"><span class="num" id="fpsNum">--</span> <span class="unit">FPS</span>
+    <div class="sub" id="fpsSub">warming up…</div></div>
+</div>
+
+<div id="gpuLine"></div>
+
+<aside id="panel">
+  <h2>SCENE 場景</h2>
+  <div class="sceneGrid" id="sceneGrid"></div>
+
+  <h2>BENCHMARK 效能測試</h2>
+  <div class="row"><label>Preset</label><select id="presetSel"></select></div>
+  <div class="row"><label>Duration</label><select id="durSel">
+    <option value="10">10 s (quick)</option>
+    <option value="30" selected>30 s (standard)</option>
+    <option value="60">60 s (full)</option>
+  </select></div>
+  <button class="bigBtn" id="benchBtn">▶ RUN BENCHMARK</button>
+  <div class="note">Fixed render resolution, dynamic scaling OFF — scores are comparable between runs and machines. Best: <b id="bestLine">—</b></div>
+
+  <h2>BURN-IN STRESS 燒機</h2>
+  <div class="row"><label>Intensity 強度</label><input type="range" id="intSlider" min="1" max="10" step="1" value="6"><output id="intOut">6</output></div>
+  <div class="row"><label>Render scale</label><input type="range" id="scaleSlider" min="50" max="200" step="5" value="100"><output id="scaleOut">100%</output></div>
+  <div class="row"><label>FPS cap</label><select id="capSel">
+    <option value="0" selected>Uncapped</option><option value="30">30</option>
+    <option value="60">60</option><option value="120">120</option><option value="240">240</option>
+  </select></div>
+  <div class="row"><label>Auto-stop</label><select id="autoStopSel">
+    <option value="0">Never</option><option value="60">1 min</option>
+    <option value="300" selected>5 min</option><option value="900">15 min</option>
+    <option value="1800">30 min</option><option value="3600">60 min</option>
+  </select></div>
+  <button class="bigBtn" id="burnBtn">🔥 START BURN-IN 燒機</button>
+  <button class="bigBtn" id="stopBtn">■ STOP (Esc)</button>
+  <div class="warn">⚠ Burn-in drives your GPU at maximum load: high heat, high power draw, loud fans. On laptops plug in AC power. An unstable overclock may crash the driver or browser. Watch temperatures with your own monitoring tool (GPU-Z / HWiNFO / Task Manager) — <b>browsers cannot read real GPU temperature or clocks</b>, so this page never fakes one.</div>
+
+  <h2>HISTORY 歷史成績</h2>
+  <div id="histList">No benchmark runs yet.</div>
+  <div class="note">Keys: <span class="mono">1–6</span> scene · <span class="mono">B</span> benchmark · <span class="mono">F</span> fullscreen · <span class="mono">H</span> hide UI · <span class="mono">Esc</span> stop</div>
+</aside>
+
+<div id="stats">
+  <div class="stat"><div class="k">AVG FPS</div><div class="v" id="stAvg">--</div></div>
+  <div class="stat"><div class="k">1% LOW</div><div class="v" id="stLow1">--</div></div>
+  <div class="stat hideS"><div class="k">0.1% LOW</div><div class="v" id="stLow01">--</div></div>
+  <div class="stat hideS"><div class="k">FRAMETIME</div><div class="v" id="stFt">--<small> ms</small></div></div>
+  <div class="stat hideS"><div class="k">RENDER RES</div><div class="v" id="stRes">--</div></div>
+  <div class="stat"><div class="k">ELAPSED</div><div class="v" id="stTime">0:00</div></div>
+  <div id="graphWrap"><div class="k"><span>FRAMETIME ms</span><span id="graphMax"></span></div><canvas id="graph" width="520" height="88"></canvas></div>
+</div>
+
+<div id="foot">© 2026 WhiskyBoss · All Rights Reserved<br>WHISKYBOSS-DONUT-1010-A2509C501AFDD6D5</div>
+<div id="countdown"><div class="n" id="countNum">3</div></div>
+<div id="toast"></div>
+
+<div class="modal" id="warnModal"><div class="card">
+  <h1>🔥 <span class="donut">Burn-in warning</span> 燒機警告</h1>
+  <p>This stress test loads your GPU as hard as a browser can — like FurMark's donut. Before you start:</p>
+  <ul>
+    <li>Your GPU will get <b>hot</b> and draw maximum power; fans will spin up.</li>
+    <li>Laptops: plug in AC power, expect battery drain and throttling.</li>
+    <li>An unstable overclock/undervolt may crash the graphics driver or browser, or show artifacts.</li>
+    <li>Watch real temperatures in GPU-Z / HWiNFO — browsers cannot read GPU sensors, so no temperature is shown here.</li>
+    <li>Auto-stop is set; press <b>Esc</b> or STOP any time. Hiding the tab pauses the load.</li>
+  </ul>
+  <p>Run it only on hardware you own, with cooling you trust.</p>
+  <div class="btns"><button id="warnCancel">Cancel</button><button class="primary" id="warnGo">I understand — BURN 🔥</button></div>
+</div></div>
+
+<div class="modal" id="resultModal"><div class="card">
+  <h1>🍩 Benchmark result</h1>
+  <div id="scoreNum">0</div>
+  <div id="gradeTitle">—</div>
+  <div class="resultGrid">
+    <div class="stat"><div class="k">AVG FPS</div><div class="v" id="rAvg">--</div></div>
+    <div class="stat"><div class="k">1% LOW</div><div class="v" id="rLow">--</div></div>
+    <div class="stat"><div class="k">PRESET</div><div class="v" id="rPreset" style="font-size:15px">--</div></div>
+    <div class="stat"><div class="k">SCENE</div><div class="v" id="rScene" style="font-size:15px">--</div></div>
+  </div>
+  <p class="mono" id="rGpu" style="font-size:12px;overflow-wrap:anywhere"></p>
+  <p id="rBest"></p>
+  <div class="btns">
+    <button id="copyBtn" class="gold">📋 Copy result</button>
+    <button id="againBtn">Run again</button>
+    <button id="closeResult">Close</button>
+  </div>
+</div></div>
+
+<div class="modal" id="failModal"><div class="card">
+  <h1>⚠ WebGL2 unavailable</h1>
+  <p id="failMsg">This benchmark needs WebGL2. Try a recent Chrome / Edge / Firefox / Safari, and make sure hardware acceleration is enabled in browser settings.</p>
+  <div class="btns"><button id="failClose">Close</button></div>
+</div></div>
+
+<script>
+"use strict";
+/*LOGIC-BEGIN*/
+/* ===== pure logic (unit-tested in node) ===== */
+var PRESETS=[
+  {id:"720p", label:"720p · 1280×720",   w:1280,h:720, weight:0.55},
+  {id:"1080p",label:"1080p · 1920×1080", w:1920,h:1080,weight:1.0},
+  {id:"1440p",label:"1440p · 2560×1440", w:2560,h:1440,weight:1.7},
+  {id:"4k",   label:"4K · 3840×2160",    w:3840,h:2160,weight:3.4}
+];
+var SCENES=[
+  {id:"donut",    name:"🍩 Furry Donut",   zh:"毛毛甜甜圈", desc:"Raymarched fur torus — the classic burn"},
+  {id:"bulb",     name:"🌀 Mandelbulb",    zh:"分形燈泡",   desc:"Raymarched 3D fractal, deep iteration"},
+  {id:"particles",name:"✨ Particle Storm",zh:"粒子風暴",   desc:"Millions of GPU points, vertex load"},
+  {id:"geometry", name:"🧊 Geometry Flood",zh:"幾何洪流",   desc:"Instanced cubes, tessellation-style load"},
+  {id:"spheres",  name:"🔮 Mirror Spheres",zh:"鏡面球",     desc:"Reflective raymarched spheres"},
+  {id:"compute",  name:"🧮 Compute Furnace",zh:"運算熔爐",  desc:"Deep-zoom Mandelbrot fragment loops"}
+];
+function percentile(sortedAsc,p){
+  if(!sortedAsc.length)return 0;
+  var i=Math.min(sortedAsc.length-1,
+    Math.max(0,Math.ceil(p/100*sortedAsc.length-1e-9)-1));
+  return sortedAsc[i];
+}
+/* 1% low FPS, industry definition: average frametime of the worst 1% */
+function lowFps(sortedAsc,frac){
+  var n=sortedAsc.length;if(!n)return 0;
+  var k=Math.max(1,Math.ceil(n*frac)),sum=0;
+  for(var i=n-k;i<n;i++)sum+=sortedAsc[i];
+  var mean=sum/k;
+  return mean>0?1000/mean:0;
+}
+function frameStats(frametimesMs){
+  var n=frametimesMs.length;
+  if(!n)return{frames:0,avgFps:0,low1Fps:0,low01Fps:0,avgMs:0,p99Ms:0,p999Ms:0,consistency:0};
+  var sorted=frametimesMs.slice().sort(function(a,b){return a-b;});
+  var sum=0;for(var i=0;i<n;i++)sum+=frametimesMs[i];
+  var avgMs=sum/n, p99=percentile(sorted,99), p999=percentile(sorted,99.9);
+  var avgFps=1000/avgMs;
+  var low1=lowFps(sorted,0.01), low01=lowFps(sorted,0.001);
+  /* consistency: how close the 1% low is to average (1 = perfectly smooth) */
+  var consistency=avgFps>0?Math.max(0,Math.min(1,low1/avgFps)):0;
+  return{frames:n,avgFps:avgFps,low1Fps:low1,low01Fps:low01,avgMs:avgMs,
+         p99Ms:p99,p999Ms:p999,consistency:consistency};
+}
+/* Score: avg FPS scaled by preset pixel weight and frametime consistency.
+   1080p donut at a smooth 60 FPS ≈ 60*100*~0.95 ≈ 5700. */
+function computeScore(stats,preset){
+  if(!stats||!preset||stats.avgFps<=0)return 0;
+  var smooth=0.75+0.25*stats.consistency;
+  return Math.round(stats.avgFps*100*preset.weight*smooth);
+}
+var GRADES=[
+  {min:30000,title:"👑 GOD-TIER — 顯卡之神"},
+  {min:18000,title:"🚀 Flagship Killer — 旗艦殺手"},
+  {min:11000,title:"🔥 High-End Beast — 高階猛獸"},
+  {min:6500, title:"💪 Strong Gaming GPU — 強力電競卡"},
+  {min:3800, title:"🎮 Solid Midrange — 中階好手"},
+  {min:2000, title:"😐 Entry Level — 入門卡"},
+  {min:900,  title:"🐌 Integrated Graphics — 內顯"},
+  {min:0,    title:"🥔 Potato — 馬鈴薯"}
+];
+function gradeFor(score){
+  for(var i=0;i<GRADES.length;i++)if(score>=GRADES[i].min)return GRADES[i].title;
+  return GRADES[GRADES.length-1].title;
+}
+function fmtTime(sec){
+  sec=Math.max(0,Math.floor(sec));
+  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+  var mm=(h&&m<10?"0":"")+m, ss=(s<10?"0":"")+s;
+  return (h?h+":":"")+mm+":"+ss;
+}
+function pushHistory(hist,entry,cap){
+  var out=(hist||[]).concat([entry]);
+  cap=cap||12;
+  if(out.length>cap)out=out.slice(out.length-cap);
+  return out;
+}
+function bestScore(hist){
+  var b=0;(hist||[]).forEach(function(e){if(e.score>b)b=e.score;});
+  return b;
+}
+function clampFov(fovDeg,aspect){ /* ultrawide guard, same lesson as DREAD */
+  if(!aspect||aspect<=1.4)return fovDeg;
+  var maxH=102*Math.PI/180;
+  var vMax=2*Math.atan(Math.tan(maxH/2)/aspect)*180/Math.PI;
+  return Math.max(42,Math.min(fovDeg,vMax));
+}
+/*LOGIC-END*/
+</script>
+<script>
+"use strict";
+/* ================= WebGL2 engine =================
+   Raw WebGL2 chosen over Three.js/WebGPU: full control of fragment load
+   (the whole point of a burn-in), no CDN dependency, works on phones.
+   WebGPU support is still uneven (Safari/Firefox), so WebGL2 is the
+   honest max-compatibility path; load comes from shader math, not API. */
+var canvas=document.getElementById("gl");
+var gl=canvas.getContext("webgl2",{antialias:false,powerPreference:"high-performance",
+  preserveDrawingBuffer:false,alpha:false,depth:false,stencil:false});
+var $=function(id){return document.getElementById(id);};
+
+var VS_QUAD="#version 300 es\nlayout(location=0) in vec2 aPos;\nvoid main(){gl_Position=vec4(aPos,0.,1.);}\n";
+var COMMON=[
+"#version 300 es",
+"precision highp float;",
+"uniform vec2 uRes; uniform float uTime; uniform float uIntensity; uniform float uFov;",
+"out vec4 fragColor;",
+"float hash(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.17,0.13));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}",
+"float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);",
+" return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),",
+" mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}",
+"float fbm(vec3 p,int oct){float v=0.,a=0.5;for(int i=0;i<8;i++){if(i>=oct)break;v+=a*noise(p);p*=2.03;a*=0.5;}return v;}",
+"mat3 rotY(float a){float c=cos(a),s=sin(a);return mat3(c,0,s,0,1,0,-s,0,c);}",
+"mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,-s,0,s,c);}",
+"vec3 rayDir(vec2 fc){vec2 uv=(2.*fc-uRes)/uRes.y;float f=1.0/tan(radians(uFov)*0.5);return normalize(vec3(uv,f));}",
+"vec3 sky(vec3 rd){float t=clamp(rd.y*0.5+0.5,0.,1.);",
+" vec3 c=mix(vec3(0.05,0.03,0.08),vec3(0.10,0.16,0.30),pow(t,1.4));",
+" c+=vec3(1.0,0.55,0.25)*pow(max(dot(rd,normalize(vec3(0.6,0.35,0.4))),0.),24.)*0.7;",
+" float st=step(0.9985,hash(floor(rd*220.)));c+=st*0.6*smoothstep(0.0,0.4,rd.y);return c;}",
+""].join("\n");
+
+var FRAG={};
+FRAG.donut=COMMON+[
+"float sdTorus(vec3 p,vec2 t){vec2 q=vec2(length(p.xz)-t.x,p.y);return length(q)-t.y;}",
+"float fur(vec3 p){",
+" float a=atan(p.z,p.x);",
+" vec3 q=p*14.0+vec3(0.,-uTime*0.15,0.);",
+" float n=fbm(q,4);",
+" float strands=sin(a*140.0+n*22.0)*sin(p.y*90.0+n*18.0);",
+" return n*0.055+strands*0.012;}",
+"float map(vec3 p){",
+" p=rotY(uTime*0.45)*rotX(0.9+sin(uTime*0.3)*0.25)*p;",
+" float d=sdTorus(p,vec2(1.05,0.46));",
+" d-=fur(p)*(0.6+uIntensity*0.09);",
+" return d;}",
+"vec3 calcN(vec3 p){vec2 e=vec2(0.0016,0.);",
+" return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}",
+"void main(){",
+" vec3 ro=vec3(0.,0.15,-3.4), rd=rayDir(gl_FragCoord.xy);",
+" vec3 col=sky(rd);",
+" float t=0.; bool hit=false; vec3 p;",
+" int steps=int(70.0+uIntensity*16.0);",
+" for(int i=0;i<260;i++){if(i>=steps)break;",
+"   p=ro+rd*t; float d=map(p);",
+"   if(d<0.0012){hit=true;break;}",
+"   t+=max(d*0.72,0.004); if(t>9.)break;}",
+" if(hit){",
+"   vec3 n=calcN(p);",
+"   vec3 lp=rotY(uTime*0.45)*rotX(0.9+sin(uTime*0.3)*0.25)*p;",
+"   float ring=0.5+0.5*sin(atan(lp.z,lp.x)*3.0+uTime*0.8);",
+"   vec3 base=mix(vec3(0.85,0.42,0.10),vec3(0.98,0.72,0.22),ring);",
+"   base=mix(base,vec3(0.45,0.16,0.55),smoothstep(0.25,0.75,fbm(lp*3.0,3)));",
+"   vec3 L=normalize(vec3(0.6,0.75,-0.45));",
+"   float dif=max(dot(n,L),0.);",
+"   float wrap=pow(clamp((dot(n,L)+0.6)/1.6,0.,1.),2.);",
+"   float rim=pow(1.-max(dot(n,-rd),0.),3.);",
+"   float spec=pow(max(dot(reflect(-L,n),-rd),0.),42.);",
+"   float ao=clamp(map(p+n*0.09)/0.09,0.,1.);",
+"   col=base*(0.16+0.85*wrap)*ao+vec3(1.,0.62,0.3)*rim*0.85+spec*0.55;",
+"   /* extra fur-shell shading passes = the burn */",
+"   float acc=0.; int shells=int(uIntensity*3.0);",
+"   for(int i=0;i<30;i++){if(i>=shells)break;",
+"     acc+=fbm(p*(18.0+float(i)*3.0)+float(i)*7.31,3);}",
+"   col*=0.82+acc/max(float(shells),1.0)*0.36;",
+" }",
+" /* floor glow reflection hint */",
+" col+=vec3(0.9,0.45,0.15)*pow(clamp(1.-abs(rd.y+0.42),0.,1.),8.)*0.25;",
+" col=pow(col,vec3(0.85));",
+" fragColor=vec4(col,1.);",
+"}"].join("\n");
+
+FRAG.bulb=COMMON+[
+"float de(vec3 pos,out float trap){",
+" vec3 z=pos; float dr=1.0,r=0.0; trap=1e9;",
+" float power=8.0+sin(uTime*0.22)*1.6;",
+" int it=int(7.0+uIntensity*1.1);",
+" for(int i=0;i<20;i++){if(i>=it)break;",
+"   r=length(z); if(r>2.2)break;",
+"   trap=min(trap,r);",
+"   float th=acos(clamp(z.z/max(r,1e-5),-1.,1.))*power;",
+"   float ph=atan(z.y,z.x)*power;",
+"   dr=pow(r,power-1.0)*power*dr+1.0;",
+"   float zr=pow(r,power);",
+"   z=zr*vec3(sin(th)*cos(ph),sin(th)*sin(ph),cos(th))+pos;}",
+" return 0.5*log(max(r,1e-5))*r/max(dr,1e-5);}",
+"void main(){",
+" float ca=uTime*0.16;",
+" vec3 ro=vec3(sin(ca)*2.6,0.7+sin(uTime*0.11)*0.5,-cos(ca)*2.6);",
+" vec3 fw=normalize(-ro), rt=normalize(cross(vec3(0,1,0),fw)), up=cross(fw,rt);",
+" vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y;",
+" float f=1.0/tan(radians(uFov)*0.5);",
+" vec3 rd=normalize(uv.x*rt+uv.y*up+f*fw);",
+" vec3 col=sky(rd)*0.7;",
+" float t=0.; bool hit=false; float trap=0.; vec3 p;",
+" int steps=int(80.0+uIntensity*18.0);",
+" for(int i=0;i<280;i++){if(i>=steps)break;",
+"   p=ro+rd*t; float d=de(p,trap);",
+"   if(d<0.0009){hit=true;break;}",
+"   t+=max(d*0.85,0.002); if(t>8.)break;}",
+" if(hit){",
+"   vec2 e=vec2(0.0012,0.); float tt;",
+"   vec3 n=normalize(vec3(de(p+e.xyy,tt)-de(p-e.xyy,tt),de(p+e.yxy,tt)-de(p-e.yxy,tt),de(p+e.yyx,tt)-de(p-e.yyx,tt)));",
+"   vec3 base=mix(vec3(0.10,0.35,0.85),vec3(0.95,0.45,0.10),clamp(trap*1.5,0.,1.));",
+"   base=mix(base,vec3(0.9,0.85,0.95),pow(clamp(1.-trap,0.,1.),3.)*0.6);",
+"   vec3 L=normalize(vec3(0.55,0.8,-0.4));",
+"   float dif=max(dot(n,L),0.);",
+"   float rim=pow(1.-max(dot(n,-rd),0.),3.);",
+"   float spec=pow(max(dot(reflect(-L,n),-rd),0.),60.);",
+"   col=base*(0.14+0.95*dif)+vec3(0.4,0.65,1.)*rim*0.7+spec*0.7;",
+" }",
+" col=pow(col,vec3(0.88));",
+" fragColor=vec4(col,1.);",
+"}"].join("\n");
+
+FRAG.spheres=COMMON+[
+"float map(vec3 p,out float id){",
+" id=0.; float d=1e9;",
+" for(int i=0;i<9;i++){",
+"   float fi=float(i);",
+"   vec3 c=vec3(sin(fi*2.4+uTime*0.5)*1.7,sin(fi*3.1+uTime*0.7)*0.75,cos(fi*1.7+uTime*0.4)*0.9);",
+"   float r=0.34+0.16*sin(fi*5.3);",
+"   float di=length(p-c)-r;",
+"   if(di<d){d=di;id=fi;}}",
+" float fl=p.y+1.35; if(fl<d){d=fl;id=99.;}",
+" return d;}",
+"vec3 calcN(vec3 p){vec2 e=vec2(0.0012,0.);float i1,i2;",
+" return normalize(vec3(map(p+e.xyy,i1)-map(p-e.xyy,i2),map(p+e.yxy,i1)-map(p-e.yxy,i2),map(p+e.yyx,i1)-map(p-e.yyx,i2)));}",
+"vec3 shade(vec3 ro,vec3 rd,int bounces){",
+" vec3 col=vec3(0.),att=vec3(1.);",
+" for(int b=0;b<4;b++){if(b>=bounces)break;",
+"   float t=0.;bool hit=false;float id=0.;vec3 p;",
+"   int steps=int(60.0+uIntensity*12.0);",
+"   for(int i=0;i<220;i++){if(i>=steps)break;",
+"     p=ro+rd*t;float d=map(p,id);",
+"     if(d<0.0012){hit=true;break;}",
+"     t+=max(d*0.9,0.003);if(t>14.)break;}",
+"   if(!hit){col+=att*sky(rd);break;}",
+"   vec3 n=calcN(p);",
+"   vec3 L=normalize(vec3(0.6,0.8,-0.35));",
+"   vec3 base=id>50.?vec3(0.16,0.17,0.22):",
+"     0.5+0.5*cos(vec3(0.,2.1,4.2)+id*1.7);",
+"   float dif=max(dot(n,L),0.);",
+"   float fres=pow(1.-max(dot(n,-rd),0.),5.);",
+"   col+=att*base*(0.12+0.75*dif);",
+"   att*=mix(vec3(0.25),base,0.45)*(0.35+0.65*fres)+0.12;",
+"   ro=p+n*0.004; rd=reflect(rd,n);}",
+" return col;}",
+"void main(){",
+" vec3 ro=vec3(0.,0.25,-4.2),rd=rayDir(gl_FragCoord.xy);",
+" int bounces=int(2.0+uIntensity*0.22);",
+" vec3 col=shade(ro,rd,bounces);",
+" col=pow(col,vec3(0.86));",
+" fragColor=vec4(col,1.);",
+"}"].join("\n");
+
+FRAG.compute=COMMON+[
+"void main(){",
+" vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y;",
+" float zoom=exp(-2.2-1.9*(0.5+0.5*sin(uTime*0.07)));",
+" vec2 c=vec2(-0.743643887037151,0.131825904205330)+uv*zoom*1.4;",
+" vec2 z=vec2(0.); float m2=0.; int it=0;",
+" int maxIt=int(220.0+uIntensity*260.0);",
+" for(int i=0;i<3000;i++){if(i>=maxIt)break;",
+"   z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;",
+"   m2=dot(z,z); it=i; if(m2>256.)break;}",
+" float sn=float(it)-log2(max(log2(m2)*0.5,1.));",
+" float v=fract(sn*0.018-uTime*0.03);",
+" vec3 col=0.5+0.5*cos(6.2831*(v+vec3(0.0,0.33,0.67)));",
+" col*=0.35+0.65*smoothstep(0.,40.,float(it));",
+" if(m2<=256.)col=vec3(0.01,0.01,0.03);",
+" /* burn: repeated escape-time refinement passes */",
+" float acc=0.;int passes=int(uIntensity*2.0);",
+" for(int k=0;k<20;k++){if(k>=passes)break;",
+"   vec2 zz=z*0.001+vec2(float(k)*0.37);",
+"   for(int i=0;i<120;i++){zz=vec2(zz.x*zz.x-zz.y*zz.y,2.*zz.x*zz.y)+c*0.9;",
+"     if(dot(zz,zz)>256.)break;}",
+"   acc+=length(zz);}",
+" col*=0.9+clamp(acc*0.002,0.,0.25);",
+" fragColor=vec4(pow(col,vec3(0.9)),1.);",
+"}"].join("\n");
+
+/* particle storm: instanced points positioned in vertex shader */
+var VS_PART=[
+"#version 300 es",
+"uniform float uTime; uniform float uIntensity; uniform vec2 uRes; uniform float uFov;",
+"out vec3 vCol; out float vGlow;",
+"float hash(float n){return fract(sin(n)*43758.5453);}",
+"void main(){",
+" float id=float(gl_VertexID);",
+" float h1=hash(id*0.137),h2=hash(id*0.311+7.),h3=hash(id*0.529+13.),h4=hash(id*0.773+29.);",
+" float ang=h1*6.2831+uTime*(0.25+h2*0.5);",
+" float rad=0.25+pow(h3,0.6)*2.6;",
+" vec3 p=vec3(cos(ang)*rad,(h4-0.5)*2.6+sin(uTime*(0.6+h2)+h1*20.)*0.35,sin(ang)*rad);",
+" p=mat3(1,0,0,0,0.86,-0.5,0,0.5,0.86)*p;",
+" vec3 eye=p-vec3(0.,0.,-4.6);",
+" float f=1.0/tan(radians(uFov)*0.5);",
+" float aspect=uRes.x/uRes.y;",
+" gl_Position=vec4(eye.x*f/(aspect*eye.z),eye.y*f/eye.z,0.5,1.0);",
+" float sz=(1.5+h2*3.5)*(uRes.y/900.0)/max(eye.z*0.35,0.4);",
+" gl_PointSize=clamp(sz,1.0,26.0);",
+" vCol=0.5+0.5*cos(6.2831*(h1+uTime*0.02+vec3(0.,0.33,0.67)));",
+" vGlow=0.55+0.45*sin(uTime*2.0+h3*40.);",
+"}"].join("\n");
+var FS_PART=[
+"#version 300 es","precision highp float;",
+"in vec3 vCol; in float vGlow; out vec4 fragColor;",
+"uniform float uIntensity;",
+"void main(){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);",
+" if(r2>0.25)discard;",
+" float a=exp(-r2*14.0)*vGlow;",
+" /* per-fragment burn loop */",
+" float acc=0.;int n=int(uIntensity*6.0);",
+" for(int i=0;i<60;i++){if(i>=n)break;acc+=sin(acc+float(i)*1.7+r2*40.);}",
+" fragColor=vec4(vCol*a*(0.85+acc*0.01),a);}"].join("\n");
+
+/* geometry flood: instanced cubes */
+var VS_GEO=[
+"#version 300 es",
+"layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm;",
+"uniform float uTime; uniform vec2 uRes; uniform float uFov;",
+"out vec3 vCol; out vec3 vNorm; out vec3 vWorld;",
+"float hash(float n){return fract(sin(n)*43758.5453);}",
+"mat3 rotY(float a){float c=cos(a),s=sin(a);return mat3(c,0,s,0,1,0,-s,0,c);}",
+"mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,-s,0,s,c);}",
+"void main(){",
+" float id=float(gl_InstanceID);",
+" float h1=hash(id*0.173),h2=hash(id*0.419+3.),h3=hash(id*0.631+11.);",
+" float ang=h1*6.2831+uTime*0.18;",
+" float rad=0.7+h2*2.9;",
+" vec3 center=vec3(cos(ang)*rad,(h3-0.5)*3.0+sin(uTime*0.7+h1*30.)*0.3,sin(ang)*rad);",
+" mat3 R=rotY(uTime*(0.6+h2)+h1*9.)*rotX(uTime*(0.4+h3)+h2*7.);",
+" float sc=0.05+h3*0.11;",
+" vec3 wp=center+R*(aPos*sc);",
+" vNorm=R*aNorm; vWorld=wp;",
+" vCol=0.5+0.5*cos(6.2831*(h2+vec3(0.,0.33,0.67)));",
+" vec3 eye=wp-vec3(0.,0.,-5.2);",
+" float f=1.0/tan(radians(uFov)*0.5);",
+" float aspect=uRes.x/uRes.y;",
+" gl_Position=vec4(eye.x*f/(aspect*eye.z),eye.y*f/eye.z,(eye.z-0.1)/20.0,eye.z);",
+"}"].join("\n");
+var FS_GEO=[
+"#version 300 es","precision highp float;",
+"in vec3 vCol; in vec3 vNorm; in vec3 vWorld; out vec4 fragColor;",
+"uniform float uIntensity; uniform float uTime;",
+"void main(){",
+" vec3 n=normalize(vNorm);",
+" vec3 L=normalize(vec3(0.6,0.8,-0.4));",
+" float dif=max(dot(n,L),0.);",
+" vec3 V=normalize(vec3(0.,0.,-5.2)-vWorld);",
+" float spec=pow(max(dot(reflect(-L,n),V),0.),36.);",
+" float acc=0.;int cnt=int(uIntensity*8.0);",
+" for(int i=0;i<80;i++){if(i>=cnt)break;",
+"   acc+=sin(vWorld.x*9.+float(i))*cos(vWorld.y*7.-float(i)*1.3);}",
+" vec3 col=vCol*(0.18+0.9*dif)+spec*0.6;",
+" col*=0.92+acc*0.004;",
+" fragColor=vec4(pow(col,vec3(0.88)),1.);}"].join("\n");
+
+function compile(type,src){
+  var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    var log=gl.getShaderInfoLog(s);gl.deleteShader(s);
+    throw new Error("Shader compile failed: "+log);
+  }
+  return s;
+}
+function program(vs,fs){
+  var p=gl.createProgram();
+  gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));
+  gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))
+    throw new Error("Program link failed: "+gl.getProgramInfoLog(p));
+  var u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(var i=0;i<n;i++){var info=gl.getActiveUniform(p,i);
+    u[info.name]=gl.getUniformLocation(p,info.name);}
+  return{prog:p,u:u};
+}
+var programs={},quadVAO=null,cubeVAO=null,emptyVAO=null;
+function initGL(){
+  quadVAO=gl.createVertexArray();gl.bindVertexArray(quadVAO);
+  var qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  emptyVAO=gl.createVertexArray();
+  /* cube with normals */
+  var F=[[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]],
+         [[1,0,0],[0,0,-1],[0,1,0]],[[-1,0,0],[0,0,1],[0,1,0]],
+         [[0,1,0],[1,0,0],[0,0,-1]],[[0,-1,0],[1,0,0],[0,0,1]]];
+  var verts=[];
+  F.forEach(function(f){
+    var n=f[0],u=f[1],v=f[2],corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
+    corners.forEach(function(c){
+      verts.push(n[0]+u[0]*c[0]+v[0]*c[1],n[1]+u[1]*c[0]+v[1]*c[1],n[2]+u[2]*c[0]+v[2]*c[1],
+                 n[0],n[1],n[2]);});
+  });
+  cubeVAO=gl.createVertexArray();gl.bindVertexArray(cubeVAO);
+  var cb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cb);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  ["donut","bulb","spheres","compute"].forEach(function(id){
+    programs[id]=program(VS_QUAD,FRAG[id]);});
+  programs.particles=program(VS_PART,FS_PART);
+  programs.geometry=program(VS_GEO,FS_GEO);
+}
+</script>
+<script>
+"use strict";
+/* ================= app state ================= */
+var state={
+  scene:"donut", mode:"idle", /* idle | countdown | bench | burn */
+  intensity:6, renderScale:1.0, fpsCap:0,
+  benchPreset:PRESETS[1], benchDuration:30,
+  startT:0, frames:0, totalFrames:0,
+  frametimes:[], /* current run, ms */
+  recent:[],     /* rolling window for live stats */
+  lastTs:0, simTime:0, warned:false,
+  autoStopSec:300, result:null, paused:false,
+  renderW:0, renderH:0, refreshEst:0
+};
+var HIST_KEY="whiskyboss_donut_history_v1";
+function loadHistory(){try{return JSON.parse(localStorage.getItem(HIST_KEY))||[];}catch(e){return[];}}
+function saveHistory(h){try{localStorage.setItem(HIST_KEY,JSON.stringify(h));}catch(e){}}
+var history=loadHistory();
+
+function toast(msg){
+  var t=$("toast");t.textContent=msg;t.style.display="block";
+  clearTimeout(toast._h);toast._h=setTimeout(function(){t.style.display="none";},3200);
+}
+function gpuInfo(){
+  var info={renderer:"unknown",vendor:"unknown"};
+  try{
+    var ext=gl.getExtension("WEBGL_debug_renderer_info");
+    if(ext){
+      info.renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)||info.renderer;
+      info.vendor=gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)||info.vendor;
+    }else{
+      info.renderer=gl.getParameter(gl.RENDERER)||info.renderer;
+      info.vendor=gl.getParameter(gl.VENDOR)||info.vendor;
+    }
+  }catch(e){}
+  return info;
+}
+var GPU=gl?gpuInfo():{renderer:"WebGL2 unavailable",vendor:""};
+
+function targetRenderSize(){
+  if(state.mode==="bench"||state.mode==="countdown")
+    return{w:state.benchPreset.w,h:state.benchPreset.h};
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  var w=Math.round(window.innerWidth*dpr*state.renderScale);
+  var h=Math.round(window.innerHeight*dpr*state.renderScale);
+  /* cap at 8K-ish to avoid driver OOM on 200% ultrawide */
+  var maxPix=3840*2160*2;
+  if(w*h>maxPix){var s=Math.sqrt(maxPix/(w*h));w=Math.round(w*s);h=Math.round(h*s);}
+  return{w:Math.max(320,w),h:Math.max(240,h)};
+}
+function resize(){
+  if(!gl)return;
+  var s=targetRenderSize();
+  if(canvas.width!==s.w||canvas.height!==s.h){
+    canvas.width=s.w;canvas.height=s.h;
+    gl.viewport(0,0,s.w,s.h);
+  }
+  state.renderW=s.w;state.renderH=s.h;
+  $("stRes").innerHTML=s.w+"×"+s.h;
+}
+window.addEventListener("resize",resize);
+document.addEventListener("fullscreenchange",function(){setTimeout(resize,60);});
+
+function setUniforms(p){
+  var u=p.u,aspect=state.renderW/Math.max(1,state.renderH);
+  if(u.uRes)gl.uniform2f(u.uRes,state.renderW,state.renderH);
+  if(u.uTime)gl.uniform1f(u.uTime,state.simTime);
+  var inten=state.mode==="bench"||state.mode==="countdown"?7:state.intensity;
+  if(u.uIntensity)gl.uniform1f(u.uIntensity,inten);
+  if(u.uFov)gl.uniform1f(u.uFov,clampFov(72,aspect));
+}
+function drawScene(){
+  var p=programs[state.scene];if(!p)return;
+  gl.useProgram(p.prog);setUniforms(p);
+  if(state.scene==="particles"){
+    gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE,gl.ONE);
+    gl.clearColor(0.01,0.012,0.03,1);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindVertexArray(emptyVAO);
+    var count=Math.round(60000*Math.pow(2.1,state.mode==="bench"?7:state.intensity));
+    count=Math.min(count,6000000);
+    gl.drawArrays(gl.POINTS,0,count);
+    gl.disable(gl.BLEND);
+  }else if(state.scene==="geometry"){
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    gl.clearColor(0.02,0.025,0.05,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.bindVertexArray(cubeVAO);
+    var inten=state.mode==="bench"?7:state.intensity;
+    var cubes=Math.min(220000,Math.round(2500*Math.pow(1.85,inten)));
+    gl.drawArraysInstanced(gl.TRIANGLES,0,36,cubes);
+    gl.disable(gl.DEPTH_TEST);
+  }else{
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+}
+
+/* ================= stats / graph ================= */
+function liveStats(){
+  return frameStats(state.recent);
+}
+var graphCtx=$("graph").getContext("2d");
+function drawGraph(){
+  var c=$("graph"),w=c.width,h=c.height,ctx=graphCtx;
+  ctx.clearRect(0,0,w,h);
+  var data=state.recent.slice(-180);
+  if(data.length<2)return;
+  var max=33.4;
+  data.forEach(function(v){if(v>max)max=v;});
+  max=Math.min(max,100);
+  $("graphMax").textContent="max "+max.toFixed(0)+"ms";
+  /* 16.7ms / 33.3ms guide lines */
+  ctx.strokeStyle="rgba(147,161,181,.35)";ctx.lineWidth=1;
+  [16.7,33.3].forEach(function(ms){
+    if(ms>max)return;var y=h-(ms/max)*(h-6)-2;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();});
+  ctx.beginPath();
+  data.forEach(function(v,i){
+    var x=i/(179)*w,y=h-(Math.min(v,max)/max)*(h-6)-2;
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+  ctx.strokeStyle="#ffb347";ctx.lineWidth=2;ctx.stroke();
+  ctx.lineTo((data.length-1)/179*w,h);ctx.lineTo(0,h);ctx.closePath();
+  ctx.fillStyle="rgba(255,179,71,.16)";ctx.fill();
+}
+var uiTick=0;
+function updateUI(now){
+  if(now-uiTick<200)return;uiTick=now;
+  var st=liveStats();
+  if(st.frames>10){
+    $("fpsNum").textContent=Math.round(st.avgFps);
+    $("fpsSub").textContent="1% low "+st.low1Fps.toFixed(0)+" · "+st.avgMs.toFixed(2)+" ms";
+    $("stAvg").textContent=st.avgFps.toFixed(1);
+    $("stLow1").textContent=st.low1Fps.toFixed(1);
+    $("stLow01").textContent=st.low01Fps.toFixed(1);
+    $("stFt").innerHTML=st.avgMs.toFixed(2)+"<small> ms</small>";
+  }
+  var elapsed=state.mode==="idle"?0:(now-state.startT)/1000;
+  $("stTime").textContent=fmtTime(elapsed);
+  if(state.mode==="bench"){
+    $("progress").style.width=Math.min(100,elapsed/state.benchDuration*100)+"%";
+  }else if(state.mode==="burn"&&state.autoStopSec>0){
+    $("progress").style.width=Math.min(100,elapsed/state.autoStopSec*100)+"%";
+  }else $("progress").style.width="0";
+  drawGraph();
+}
+
+/* ================= modes ================= */
+function setModeUI(){
+  var running=state.mode==="bench"||state.mode==="burn"||state.mode==="countdown";
+  $("stopBtn").style.display=running?"block":"none";
+  $("emergBtn").style.display=running?"block":"none";
+  $("benchBtn").style.display=running?"none":"block";
+  $("burnBtn").style.display=running?"none":"block";
+}
+function resetRun(now){
+  state.frametimes=[];state.recent=[];state.frames=0;
+  state.startT=now;state.lastTs=0;resize();
+}
+function startCountdown(then){
+  state.mode="countdown";setModeUI();resize();
+  var n=3,el=$("countdown");el.style.display="flex";
+  $("countNum").textContent=n;
+  var iv=setInterval(function(){
+    n--;
+    if(n<=0){clearInterval(iv);el.style.display="none";then();}
+    else $("countNum").textContent=n;
+  },650);
+}
+function startBenchmark(){
+  if(!gl)return toast("WebGL2 unavailable");
+  state.benchPreset=PRESETS[$("presetSel").selectedIndex]||PRESETS[1];
+  state.benchDuration=parseInt($("durSel").value,10)||30;
+  toast("Benchmark: "+state.benchPreset.label+" · "+state.benchDuration+"s · "+sceneName());
+  startCountdown(function(){
+    state.mode="bench";setModeUI();resetRun(performance.now());
+  });
+}
+function finishBenchmark(){
+  var st=frameStats(state.frametimes);
+  var score=computeScore(st,state.benchPreset);
+  var entry={score:score,avgFps:Math.round(st.avgFps*10)/10,
+    low1:Math.round(st.low1Fps*10)/10,preset:state.benchPreset.id,
+    scene:state.scene,duration:state.benchDuration,
+    gpu:GPU.renderer,date:new Date().toISOString().slice(0,10)};
+  var prevBest=bestScore(history);
+  history=pushHistory(history,entry);saveHistory(history);
+  state.result={entry:entry,stats:st,isBest:score>prevBest&&prevBest>0};
+  state.mode="idle";setModeUI();resize();renderHistory();
+  $("scoreNum").textContent=score.toLocaleString("en-US");
+  $("gradeTitle").textContent=gradeFor(score);
+  $("rAvg").textContent=st.avgFps.toFixed(1);
+  $("rLow").textContent=st.low1Fps.toFixed(1);
+  $("rPreset").textContent=state.benchPreset.label;
+  $("rScene").textContent=sceneName();
+  $("rGpu").textContent=GPU.renderer;
+  $("rBest").innerHTML=state.result.isBest?"🏆 <b>New personal best!</b>":
+    "Best so far: <b>"+bestScore(history).toLocaleString("en-US")+"</b>";
+  $("resultModal").style.display="flex";
+}
+function startBurn(){
+  if(!gl)return toast("WebGL2 unavailable");
+  if(!state.warned){$("warnModal").style.display="flex";return;}
+  state.mode="burn";setModeUI();resetRun(performance.now());
+  toast("🔥 Burn-in running — Esc to stop");
+}
+function stopAll(reason){
+  if(state.mode==="idle")return;
+  var was=state.mode;
+  state.mode="idle";setModeUI();resize();
+  $("countdown").style.display="none";
+  if(reason)toast(reason);
+  else if(was==="burn"){
+    var st=frameStats(state.frametimes);
+    toast("Burn-in stopped · "+fmtTime((performance.now()-state.startT)/1000)+
+      " · avg "+st.avgFps.toFixed(0)+" FPS · "+st.frames.toLocaleString()+" frames");
+  }
+}
+function sceneName(){
+  for(var i=0;i<SCENES.length;i++)if(SCENES[i].id===state.scene)
+    return SCENES[i].name+" "+SCENES[i].zh;
+  return state.scene;
+}
+function renderHistory(){
+  var b=bestScore(history);
+  $("bestLine").textContent=b?b.toLocaleString("en-US")+" pts":"—";
+  if(!history.length){$("histList").textContent="No benchmark runs yet.";return;}
+  $("histList").innerHTML=history.slice().reverse().map(function(e){
+    return "<b>"+e.score.toLocaleString("en-US")+"</b> · "+e.preset+" · "+e.scene+
+      " · "+e.avgFps+" FPS (1% "+e.low1+") · "+e.date;
+  }).join("<br>");
+}
+
+/* ================= main loop ================= */
+var capNext=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  if(!gl||state.paused){state.lastTs=now;return;}
+  if(state.fpsCap>0&&state.mode!=="bench"){
+    if(now<capNext)return;
+    capNext=now+1000/state.fpsCap;
+  }
+  var dt=state.lastTs?now-state.lastTs:16.7;
+  state.lastTs=now;
+  if(dt>250)dt=250; /* tab-switch hitch clamp */
+  state.simTime+=Math.min(dt,50)/1000;
+  drawScene();
+  state.totalFrames++;
+  if(state.mode==="bench"||state.mode==="burn"){
+    if(state.frames>0){ /* skip first frame after start */
+      state.frametimes.push(dt);
+      if(state.frametimes.length>200000)state.frametimes.shift();
+    }
+    state.frames++;
+    var elapsed=(now-state.startT)/1000;
+    if(state.mode==="bench"&&elapsed>=state.benchDuration){finishBenchmark();}
+    else if(state.mode==="burn"&&state.autoStopSec>0&&elapsed>=state.autoStopSec){
+      stopAll("⏱ Auto-stop reached ("+fmtTime(state.autoStopSec)+") — burn-in ended safely");
+    }
+  }
+  state.recent.push(dt);
+  if(state.recent.length>600)state.recent.shift();
+  updateUI(now);
+}
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden&&(state.mode==="burn"||state.mode==="bench")){
+    state.paused=true;
+  }else{
+    state.paused=false;state.lastTs=0;
+    if(state.mode==="burn")toast("▶ Resumed (tab was hidden, load was paused)");
+  }
+});
+
+/* ================= UI wiring ================= */
+function buildUI(){
+  var grid=$("sceneGrid");
+  SCENES.forEach(function(s,i){
+    var b=document.createElement("button");
+    b.className="sceneBtn"+(s.id===state.scene?" on":"");
+    b.innerHTML="<b>"+s.name+"</b><span>"+s.zh+" · "+s.desc+"</span>";
+    b.onclick=function(){selectScene(s.id);};
+    b.dataset.scene=s.id;grid.appendChild(b);
+  });
+  var sel=$("presetSel");
+  PRESETS.forEach(function(p){
+    var o=document.createElement("option");o.value=p.id;o.textContent=p.label;
+    sel.appendChild(o);});
+  sel.selectedIndex=1;
+  $("intSlider").oninput=function(e){
+    state.intensity=parseInt(e.target.value,10);
+    $("intOut").textContent=state.intensity;};
+  $("scaleSlider").oninput=function(e){
+    state.renderScale=parseInt(e.target.value,10)/100;
+    $("scaleOut").textContent=e.target.value+"%";resize();};
+  $("capSel").onchange=function(e){state.fpsCap=parseInt(e.target.value,10);};
+  $("autoStopSel").onchange=function(e){state.autoStopSec=parseInt(e.target.value,10);};
+  $("benchBtn").onclick=startBenchmark;
+  $("burnBtn").onclick=startBurn;
+  $("stopBtn").onclick=function(){stopAll();};
+  $("emergBtn").onclick=function(){stopAll("■ Stopped");};
+  $("warnCancel").onclick=function(){$("warnModal").style.display="none";};
+  $("warnGo").onclick=function(){
+    state.warned=true;$("warnModal").style.display="none";startBurn();};
+  $("closeResult").onclick=function(){$("resultModal").style.display="none";};
+  $("againBtn").onclick=function(){
+    $("resultModal").style.display="none";startBenchmark();};
+  $("copyBtn").onclick=function(){
+    if(!state.result)return;
+    var e=state.result.entry;
+    var txt="🍩 WhiskyBoss Donut GPU Benchmark: "+e.score.toLocaleString("en-US")+
+      " pts ("+gradeFor(e.score)+")\n"+e.preset+" · "+e.scene+" · avg "+e.avgFps+
+      " FPS · 1% low "+e.low1+" FPS\nGPU: "+e.gpu+"\nhttps://whiskyboss.github.io/whiskyboss-donut/";
+    if(navigator.clipboard)navigator.clipboard.writeText(txt).then(
+      function(){toast("📋 Result copied");},
+      function(){toast(txt);});
+    else toast(txt);
+  };
+  $("failClose").onclick=function(){$("failModal").style.display="none";};
+  $("fsBtn").onclick=toggleFullscreen;
+  $("panelToggle").onclick=function(){$("panel").classList.toggle("hidden");};
+  if(window.innerWidth<=760)$("panel").classList.add("hidden");
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){stopAll("■ Stopped");
+      $("warnModal").style.display="none";$("resultModal").style.display="none";}
+    else if(e.key>="1"&&e.key<="6")selectScene(SCENES[parseInt(e.key,10)-1].id);
+    else if(e.key==="b"||e.key==="B")startBenchmark();
+    else if(e.key==="f"||e.key==="F")toggleFullscreen();
+    else if(e.key==="h"||e.key==="H")$("panel").classList.toggle("hidden");
+  });
+  renderHistory();
+  updateGpuLine();
+}
+function selectScene(id){
+  state.scene=id;
+  document.querySelectorAll(".sceneBtn").forEach(function(b){
+    b.classList.toggle("on",b.dataset.scene===id);});
+  toast(sceneName());
+}
+function toggleFullscreen(){
+  if(document.fullscreenElement)document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(function(){});
+}
+function updateGpuLine(){
+  var dpr=window.devicePixelRatio||1;
+  $("gpuLine").innerHTML="GPU <b>"+escapeHtml(GPU.renderer)+"</b><br>"+
+    "Display "+window.screen.width+"×"+window.screen.height+" @"+dpr+"x DPR · WebGL2"+
+    "<br>Browser cannot read GPU temp/clocks — no fake sensors here";
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){
+  return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+
+/* ================= boot ================= */
+buildUI();
+if(!gl){
+  $("failModal").style.display="flex";
+}else{
+  try{
+    initGL();resize();requestAnimationFrame(loop);
+    toast("🍩 Donut ready — pick a scene, run benchmark or burn-in");
+  }catch(err){
+    $("failMsg").textContent="Shader initialization failed on this GPU/driver: "+err.message+
+      " Try updating your graphics driver or another browser.";
+    $("failModal").style.display="flex";
+  }
+}
+window.__app={PRESETS:PRESETS,SCENES:SCENES,frameStats:frameStats,
+  computeScore:computeScore,gradeFor:gradeFor,clampFov:clampFov,state:state};
+</script>
+</body>
+</html>
