@@ -618,7 +618,7 @@ var state={
 var HIST_KEY="whiskyboss_donut_history_v1";
 function loadHistory(){try{return JSON.parse(localStorage.getItem(HIST_KEY))||[];}catch(e){return[];}}
 function saveHistory(h){try{localStorage.setItem(HIST_KEY,JSON.stringify(h));}catch(e){}}
-var history=loadHistory();
+var runHistory=loadHistory();
 
 function toast(msg){
   var t=$("toast");t.textContent=msg;t.style.display="block";
@@ -787,8 +787,8 @@ function finishBenchmark(){
     low1:Math.round(st.low1Fps*10)/10,preset:state.benchPreset.id,
     scene:state.scene,duration:state.benchDuration,
     gpu:GPU.renderer,date:new Date().toISOString().slice(0,10)};
-  var prevBest=bestScore(history);
-  history=pushHistory(history,entry);saveHistory(history);
+  var prevBest=bestScore(runHistory);
+  runHistory=pushHistory(runHistory,entry);saveHistory(runHistory);
   state.result={entry:entry,stats:st,isBest:score>prevBest&&prevBest>0};
   state.mode="idle";setModeUI();resize();renderHistory();
   $("scoreNum").textContent=score.toLocaleString("en-US");
@@ -799,7 +799,7 @@ function finishBenchmark(){
   $("rScene").textContent=sceneName();
   $("rGpu").textContent=GPU.renderer;
   $("rBest").innerHTML=state.result.isBest?"🏆 <b>New personal best!</b>":
-    "Best so far: <b>"+bestScore(history).toLocaleString("en-US")+"</b>";
+    "Best so far: <b>"+bestScore(runHistory).toLocaleString("en-US")+"</b>";
   $("resultModal").style.display="flex";
 }
 function startBurn(){
@@ -826,10 +826,10 @@ function sceneName(){
   return state.scene;
 }
 function renderHistory(){
-  var b=bestScore(history);
+  var b=bestScore(runHistory);
   $("bestLine").textContent=b?b.toLocaleString("en-US")+" pts":"—";
-  if(!history.length){$("histList").textContent="No benchmark runs yet.";return;}
-  $("histList").innerHTML=history.slice().reverse().map(function(e){
+  if(!runHistory.length){$("histList").textContent="No benchmark runs yet.";return;}
+  $("histList").innerHTML=runHistory.slice().reverse().map(function(e){
     return "<b>"+e.score.toLocaleString("en-US")+"</b> · "+e.preset+" · "+e.scene+
       " · "+e.avgFps+" FPS (1% "+e.low1+") · "+e.date;
   }).join("<br>");

@@ -116,5 +116,11 @@ for(const marker of["RUN BENCHMARK","START BURN-IN","甜甜圈燒機","1% LOW",
 ok(/\.stat\{[^}]*overflow:hidden/.test(html),"stat cards clip");
 ok(/white-space:nowrap/.test(html),"stat nowrap");
 
+/* regression: top-level var must not shadow read-only window props
+   (var history threw in strict mode and killed the whole app script) */
+for(const reserved of["history","name","status","location","top","parent","length","closed","event","origin"])
+  ok(!new RegExp("^var "+reserved+"\\b","m").test(html),"no top-level var "+reserved);
+ok(html.includes("var runHistory=loadHistory()"),"runHistory boot var");
+
 console.log("\n"+n+" assertions, "+fails+" failures");
 process.exit(fails?1:0);
